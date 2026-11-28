@@ -1,11 +1,11 @@
 # Tiny Tapeout project information
 project:
-  title:        ""      # Project title
-  author:       ""      # Your name
+  title:        "bfloat16 FPU (clock gated)"      # Project title
+  author:       "Steve Hoover"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  ""      # One line description of what your project does
+  description:  "Pipelined bfloat16 add/sub/multiply, built with TL-Verilog clock gating, to compare against ungated variants"      # One line description of what your project does
   language:     "TL-Verilog" # other examples include Verilog, SystemVerilog, Amaranth, VHDL, etc
-  clock_hz:     0       # Clock frequency in Hz (or 0 if not applicable)
+  clock_hz:     50000000       # Clock frequency in Hz (or 0 if not applicable)
 
   # The process (PDK) to build for, matching your shuttle: sky130A, gf180mcuD, ihp-sg13cmos5l or ihp-sg13g2.
   # (Read by this template's workflows; not a Tiny Tapeout field.)
@@ -13,10 +13,10 @@ project:
 
   # How many tiles your design occupies? A single tile is about 167x108 uM (sky130A).
   # Valid values depend on the PDK: see tech/<pdk>/tile_sizes.yaml in TinyTapeout/tt-support-tools.
-  tiles: "1x1"
+  tiles: "1x2"
 
   # Your top module name must start with "tt_um_". Make it unique by including your github username:
-  top_module:  "tt_um_example"
+  top_module:  "tt_um_stevehoover_bf16_clkgate"
 
   # List your project's source files here.
   # Source files must be in ./src and you must list each source file separately, one per line.
@@ -28,33 +28,33 @@ project:
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
 pinout:
   # Inputs
-  ui[0]: ""
-  ui[1]: ""
-  ui[2]: ""
-  ui[3]: ""
-  ui[4]: ""
-  ui[5]: ""
-  ui[6]: ""
-  ui[7]: ""
+  ui[0]: "data 0"
+  ui[1]: "data 1"
+  ui[2]: "data 2"
+  ui[3]: "data 3"
+  ui[4]: "data 4"
+  ui[5]: "data 5"
+  ui[6]: "data 6"
+  ui[7]: "data 7"
 
   # Outputs
-  uo[0]: ""
-  uo[1]: ""
-  uo[2]: ""
-  uo[3]: ""
-  uo[4]: ""
-  uo[5]: ""
-  uo[6]: ""
-  uo[7]: ""
+  uo[0]: "result 0 / 8"
+  uo[1]: "result 1 / 9"
+  uo[2]: "result 2 / 10"
+  uo[3]: "result 3 / 11"
+  uo[4]: "result 4 / 12"
+  uo[5]: "result 5 / 13"
+  uo[6]: "result 6 / 14"
+  uo[7]: "result 7 / 15"
 
   # Bidirectional pins
-  uio[0]: ""
-  uio[1]: ""
-  uio[2]: ""
-  uio[3]: ""
-  uio[4]: ""
-  uio[5]: ""
-  uio[6]: ""
+  uio[0]: "address 0"
+  uio[1]: "address 1"
+  uio[2]: "write"
+  uio[3]: "negate B"
+  uio[4]: "multiply"
+  uio[5]: "go"
+  uio[6]: "result high byte"
   uio[7]: ""
 
 # Do not change!

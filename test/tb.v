@@ -28,7 +28,7 @@ module tb ();
 `endif
 
   // Replace tt_um_example with your module name:
-  tt_um_example user_project (
+  tt_um_stevehoover_bf16_clkgate user_project (
 
       // Include power ports for the Gate Level test (for PDKs whose netlists have them; see test/Makefile):
 `ifdef USE_POWER_PINS
