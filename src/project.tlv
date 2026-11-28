@@ -32,6 +32,7 @@
    // No TT lab outside of Makerchip.
    if_defined_as(MAKERCHIP, 1, [''], ['m5_set(in_fpga, 0)'])
    var(vga_scale, m5_if_defined_as(MAKERCHIP, 1, m5_vga_makerchip_scale, 1))  // (Read by the library.)
+
 \SV
    // Include Tiny Tapeout Lab.
    m4_include_lib(['https://raw.githubusercontent.com/os-fpga/Virtual-FPGA-Lab/f18361f1ebbf39c6a910cfcee7b40bc1979360fd/tlv_lib/tiny_tapeout_lib.tlv'])
