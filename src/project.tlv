@@ -114,7 +114,7 @@ endmodule
    // =====================================================================================================
    // A pipelined bfloat16 adder/multiplier (see docs/info.md for its interface). Its add and multiply paths
    // are separate pipelines (stages @1-@4) that share a rounding stage (@5), and each stage's logic is under a
-   // when condition (?$valid), so SandPiper's --clk* option (line 1) sets how idle stages are clocked.
+   // when condition (?$active), so SandPiper's --clk* option (line 1) sets how idle stages are clocked.
    // Subnormal operands are treated as zero, and results below the normal range are flushed to zero.
    // =====================================================================================================
    |fpu
@@ -124,11 +124,22 @@ endmodule
             $wr = *uio_in[2] && *uio_in[1:0] == #in_byte;
             ?$wr
                $Byte[7:0] <= *ui_in;
-         $valid = *uio_in[5];
-         $mul = *uio_in[4];
-         ?$valid
-            $a[15:0] = {/in_byte[1]$Byte, /in_byte[0]$Byte};
-            $b[15:0] = {/in_byte[3]$Byte ^ {*uio_in[3], 7'b0}, /in_byte[2]$Byte};  // (uio_in[3] negates B.)
+         // Self-test (uio_in[7]): random operations and operands, from an LFSR, rather than the pins', in a random
+         // ui_in[1:0] + 1 quarters of the cycles.
+         $selftest = *uio_in[7];
+         $lfsr_en = $selftest || *reset;
+         ?$lfsr_en
+            $Lfsr[31:0] <= *reset ? 32'hACE11234 : {$Lfsr[30:0], $Lfsr[31] ^ $Lfsr[21] ^ $Lfsr[1] ^ $Lfsr[0]};
+         $valid = $selftest ? $Lfsr[25:24] <= *ui_in[1:0] : *uio_in[5];
+         $mul = $selftest ? $Lfsr[26] : *uio_in[4];
+         // When to clock the stages: when they hold an operation, or always, in self-test with ui_in[2], to compare
+         // with gating off in a clock-gated build. ($valid still gates the result, and the display.)
+         $ungated = $selftest && *ui_in[2];
+         $active = $valid || $ungated;
+         ?$active
+            $a[15:0] = $selftest ? $Lfsr[15:0] : {/in_byte[1]$Byte, /in_byte[0]$Byte};
+            $b[15:0] = ($selftest ? $Lfsr[31:16] : {/in_byte[3]$Byte, /in_byte[2]$Byte}) ^
+                       {*uio_in[3], 15'b0};  // (uio_in[3] negates B.)
             m5+unpack(/op_a, |fpu$a)
             m5+unpack(/op_b, |fpu$b)
             // Special results.
@@ -142,7 +153,8 @@ endmodule
          // {hidden bit, 7 fraction bits, guard, round, sticky}, or 0 for a zero result.
          /add
             $valid = |fpu$valid && ! |fpu$mul;
-            ?$valid
+            $active = $valid || |fpu$ungated;
+            ?$active
                // Order the operands by magnitude.
                $swap = {|fpu/op_b$exp, |fpu/op_b$man} > {|fpu/op_a$exp, |fpu/op_a$man};
                $big_sign = $swap ? |fpu/op_b$sign : |fpu/op_a$sign;
@@ -153,31 +165,32 @@ endmodule
                $sub = |fpu/op_a$sign != |fpu/op_b$sign;
          /mul
             $valid = |fpu$valid && |fpu$mul;
-            ?$valid
+            $active = $valid || |fpu$ungated;
+            ?$active
                $n_sign = |fpu/op_a$sign ^ |fpu/op_b$sign;
                $exp_sum[9:0] = {2'b0, |fpu/op_a$exp} + {2'b0, |fpu/op_b$exp} - 10'd127;
       @2
          /add
-            ?$valid
+            ?$active
                // Align the smaller significand, with guard, round and sticky bits.
                $shifted[21:0] = {$small_man, 14'b0} >> ($exp_diff > 8'd11 ? 4'd11 : $exp_diff[3:0]);
                $aligned[10:0] = {$shifted[21:12], $shifted[11:0] != 12'b0};
          /mul
-            ?$valid
+            ?$active
                // Multiply the significands, in two halves.
                $prod_lo[11:0] = |fpu/op_a$man * |fpu/op_b$man[3:0];
                $prod_hi[11:0] = |fpu/op_a$man * |fpu/op_b$man[7:4];
       @3
          /add
-            ?$valid
+            ?$active
                $sum[11:0] = $sub ? {1'b0, $big_man, 3'b0} - {1'b0, $aligned}
                                  : {1'b0, $big_man, 3'b0} + {1'b0, $aligned};
          /mul
-            ?$valid
+            ?$active
                $prod[15:0] = {4'b0, $prod_lo} + {$prod_hi, 4'b0};
       @4
          /add
-            ?$valid
+            ?$active
                // Normalize: right on a carry out, or left past leading zeros after cancellation.
                $lz[3:0] = $sum[10] ? 4'd0 : $sum[9] ? 4'd1 : $sum[8] ? 4'd2 : $sum[7] ? 4'd3 : $sum[6] ? 4'd4 :
                           $sum[5] ? 4'd5 : $sum[4] ? 4'd6 : $sum[3] ? 4'd7 : $sum[2] ? 4'd8 : $sum[1] ? 4'd9 :
@@ -186,16 +199,16 @@ endmodule
                $n_exp[9:0] = {2'b0, $big_exp} + ($sum[11] ? 10'd1 : - {6'b0, $lz});
                $n_sign = $big_sign && ! ($sub && $sum == 12'b0);  // x - x = +0.
          /mul
-            ?$valid
+            ?$active
                // Normalize: the product of significands in [1, 2) is in [1, 4).
                $n_sig[10:0] = $prod[15] ? {$prod[15:6], $prod[5:0] != 6'b0} : {$prod[14:5], $prod[4:0] != 5'b0};
                $n_exp[9:0] = $exp_sum + {9'b0, $prod[15]};
-         ?$valid
+         ?$active
             $n_sign = $mul ? /mul$n_sign : /add$n_sign;
             $n_exp[9:0] = $mul ? /mul$n_exp : /add$n_exp;
             $n_sig[10:0] = $mul ? /mul$n_sig : /add$n_sig;
       @5
-         ?$valid
+         ?$active
             // Round to nearest, ties to even.
             $round_up = $n_sig[2] && ($n_sig[3] || $n_sig[1] || $n_sig[0]);
             $r_sig[8:0] = {1'b0, $n_sig[10:3]} + {8'b0, $round_up};
@@ -208,8 +221,13 @@ endmodule
                ! $r_exp[9] && $r_exp[8:0] >= 9'd255
                     ? {$n_sign, 8'hFF, 7'b0} :          // Overflow to infinity.
                       {$n_sign, $r_exp[7:0], $r_sig[6:0]};
+         ?$valid
             $Result[15:0] <= $res;
-         *uo_out = *uio_in[6] ? $Result[15:8] : $Result[7:0];  // (The latest result.)
+         // The latest result's selected byte, or, in self-test, on the seven-segment display (segments a-g on uo_out[0]
+         // to [6]), the stages holding an operation: from the top (@1), down the left for an add or the right for a
+         // multiply (@2, @4), through the middle (@3), to the bottom (@5).
+         *uo_out = ! *uio_in[7] ? (*uio_in[6] ? $Result[15:8] : $Result[7:0]) :
+                   {1'b0, <<2$valid, /add<<3$valid, /add<<1$valid, $valid, /mul<<1$valid, /mul<<3$valid, <<4$valid};
    m5_if_defined_as(MAKERCHIP, 1, ['m5+bf16_check()'])
 
 
