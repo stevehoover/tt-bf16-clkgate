@@ -1,4 +1,4 @@
-\m5_TLV_version 1d --inlineGen --debugSigsGtkwave --fmtFlatSignals --clkGate: tl-x.org
+\m5_TLV_version 1d --inlineGen --debugSigsGtkwave --fmtFlatSignals --clkAlways: tl-x.org
 \m5
    /**
    This template is for developing Tiny Tapeout designs using Makerchip.
@@ -290,9 +290,6 @@ module m5_user_module_name (
 
    // List all potentially-unused inputs to prevent warnings
    (* keep *) wire _unused = &{ena, clk, reset, ui_in, uio_in, 1'b1};
-   // SandPiper declares replicated state (/in_byte[*]$Byte) as one array, and with --clkGate, its elements have
-   // different gated clocks, which Verilator reports as multiple drivers.
-   /* verilator lint_off MULTIDRIVEN */
 
 \TLV
    m5_if(m5_in_fpga, ['m5+tt_lab()'], ['m5+my_design(/top)'])
